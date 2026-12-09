@@ -1,5 +1,12 @@
 import ExcelJS from "exceljs"
-import { type PatientRecord, type RujukanDocument, type SourceBlock, sourceTotal } from "./rujukan"
+import {
+  dateSortKey,
+  type PatientRecord,
+  type RujukanDocument,
+  type SourceBlock,
+  serialToDate,
+  sourceTotal
+} from "./rujukan"
 
 const RUPIAH_FMT = '"Rp" #,##0;[Red]-"Rp" #,##0;"Rp" -'
 const FEE_FMT = "#,##0"
@@ -198,6 +205,60 @@ export async function downloadFinal(doc: RujukanDocument, fileName: string): Pro
   const blob = new Blob([buffer], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
   })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement("a")
+  anchor.href = url
+  anchor.download = fileName
+  anchor.click()
+  URL.revokeObjectURL(url)
+}
+
+const csvCell = (value: string | number): string => {
+  const text = String(value)
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+function csvDate(record: PatientRecord, source: SourceBlock): string {
+  const dateKey = dateSortKey(record.tanggal)
+  console.log("dateKey", dateKey)
+  if (!Number.isFinite(dateKey)) {
+    throw new Error(`Tanggal rujukan pasien "${record.nama}" dari ${source.displayName} tidak valid.`)
+  }
+  const date = serialToDate(dateKey)
+  console.log("date", date)
+  if (!Number.isFinite(date.getTime())) {
+    throw new Error(`Tanggal rujukan pasien "${record.nama}" dari ${source.displayName} tidak valid.`)
+  }
+  const year = String(date.getUTCFullYear()).padStart(4, "0")
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0")
+  const day = String(date.getUTCDate()).padStart(2, "0")
+  return `${year}-${month}-${day}`
+}
+
+function csvPayerCode(record: PatientRecord, source: SourceBlock): string {
+  const jenis = record.jenis.trim().toUpperCase()
+  if (jenis === "BPJS") return "BPJ"
+  if (jenis === "UMUM") return "A02"
+  throw new Error(`Jenis pasien "${record.jenis}" dari ${source.displayName} tidak dikenal.`)
+}
+
+export async function downloadRujukanCsv(doc: RujukanDocument, fileName: string): Promise<void> {
+  const rows = [
+    ["perujuk", "tgl_rujukan", "nm_pasien", "alamat", "jns_tindakan", "kd_pj", "fee"],
+    ...doc.sources.flatMap((source) =>
+      source.records.map((record) => [
+        source.displayName,
+        csvDate(record, source),
+        record.nama,
+        record.alamat,
+        record.tindakan.trim() === "" ? "" : record.tindakan,
+        csvPayerCode(record, source),
+        record.fee
+      ])
+    )
+  ]
+  const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" })
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement("a")
   anchor.href = url

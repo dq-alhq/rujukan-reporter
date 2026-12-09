@@ -1,7 +1,20 @@
-import { IconFileExcel, IconFileSpreadsheet, IconPhotoDown, IconRefresh, IconUpload } from "@tabler/icons-react"
+import {
+  IconFileExcel,
+  IconFileSpreadsheet,
+  IconFileTypeCsv,
+  IconPhotoDown,
+  IconRefresh,
+  IconUpload
+} from "@tabler/icons-react"
 import { type ChangeEvent, type DragEvent, useCallback, useMemo, useRef, useState } from "react"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { downloadFinal } from "@/lib/exporter"
+import { Drawer } from "@/components/ui/drawer"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Table } from "@/components/ui/table"
+import { Tabs } from "@/components/ui/tabs"
+import { downloadFinal, downloadRujukanCsv } from "@/lib/exporter"
 import { downloadAllRincianImages, downloadRincianImage } from "@/lib/image-exporter"
 import {
   dateText,
@@ -16,12 +29,6 @@ import {
   type SourceBlock,
   sourceTotal
 } from "@/lib/rujukan"
-import { Badge } from "./components/ui/badge"
-import { Drawer } from "./components/ui/drawer"
-import { Input } from "./components/ui/input"
-import { Label } from "./components/ui/label"
-import { Table } from "./components/ui/table"
-import { Tabs } from "./components/ui/tabs"
 
 function StatCard({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
@@ -216,6 +223,19 @@ export function App() {
     }
   }, [])
 
+  const downloadCsv = useCallback(async () => {
+    if (!doc) return
+    setBusy(true)
+    setError(null)
+    try {
+      await downloadRujukanCsv(doc, outputFileName(doc.fileName).replace(/\.xlsx$/i, ".csv"))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal membuat file CSV.")
+    } finally {
+      setBusy(false)
+    }
+  }, [doc])
+
   const downloadAllImages = useCallback(async () => {
     if (!doc) return
     setBusy(true)
@@ -240,7 +260,7 @@ export function App() {
         <h1 className="font-heading flex w-full justify-center text-2xl font-semibold sm:justify-start">
           RUJUKAN REPORTER
         </h1>
-        <div className="grid w-full gap-2 sm:grid-cols-3">
+        <div className="grid w-full gap-2 sm:grid-cols-4">
           {doc ? (
             <Button onClick={reset} variant="outline">
               <IconRefresh /> Ganti file
@@ -251,6 +271,9 @@ export function App() {
           </Button>
           <Button disabled={!doc || busy} onClick={() => void download()}>
             <IconFileExcel /> {busy ? "Memproses…" : "Unduh Excel"}
+          </Button>
+          <Button disabled={!doc || busy} onClick={() => void downloadCsv()} variant="outline">
+            <IconFileTypeCsv /> {busy ? "Memproses…" : "Unduh CSV"}
           </Button>
         </div>
       </header>
